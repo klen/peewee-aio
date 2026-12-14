@@ -1,0 +1,86 @@
+name: dependabot
+
+# Policy: Dependabot PRs merge automatically once the `tests` workflow is green, except
+# semver-major updates, which stay open for manual review.
+#
+# The update type is read from the tested commit itself (Dependabot's "update-type:"
+# trailer, or the versions in the PR title), so everything runs from `workflow_run`.
+# A `pull_request_target` job would be needed only to set a label, and those runs fail at
+# startup for Dependabot PRs (conclusion `startup_failure`, no jobs, no logs).
+on:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+jobs:
+  merge:
+    concurrency:
+      group: dependabot-merge
+      cancel-in-progress: false
+    if: >-
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge dependabot PR for the tested commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+            --jq '[.[] | select(.user.login == "dependabot[bot]" and .state == "open")][0].number')
+          if [ -z "$pr" ] || [ "$pr" = "null" ]; then
+            echo "No open Dependabot PR for $SHA; nothing to merge."
+            exit 0
+          fi
+          # Dependabot writes `update-type:` only for direct dependencies; for indirect
+          # ones compare the versions it puts in the PR title ("bump x from A to B").
+          types=$(gh api "repos/$REPO/commits/$SHA" --jq .commit.message \
+            | sed -n 's/^ *update-type: *//p')
+          if echo "$types" | grep -qx "version-update:semver-major"; then
+            echo "PR #$pr has a major update; leaving it for review."
+            exit 0
+          fi
+          if [ -z "$types" ]; then
+            pair=$(gh pr view "$pr" --repo "$REPO" --json title --jq .title \
+              | sed -n 's/.* from \([^ ]*\) to \([^ ]*\).*/\1 \2/p')
+            old=${pair%% *}
+            new=${pair##* }
+            oldMajor=$(printf '%s' "$old" | grep -oE '[0-9]+' | head -1)
+            newMajor=$(printf '%s' "$new" | grep -oE '[0-9]+' | head -1)
+            if [ -z "$pair" ] || [ -z "$oldMajor" ] || [ -z "$newMajor" ]; then
+              echo "Cannot tell the update type of PR #$pr; leaving it for review."
+              exit 0
+            fi
+            if [ "$oldMajor" != "$newMajor" ]; then
+              echo "PR #$pr has a major update; leaving it for review."
+              exit 0
+            fi
+          fi
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '[.jobs[].conclusion] | unique | join(",")')
+          if [ "$jobs" != "success" ]; then
+            echo "Jobs did not pass ($jobs); not merging."
+            exit 0
+          fi
+          # Concurrent merges move the base branch; retry this transient failure.
+          for attempt in 1 2 3 4 5; do
+            if out=$(gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$SHA" 2>&1); then
+              echo "Merged #$pr."
+              exit 0
+            fi
+            if ! echo "$out" | grep -q "Base branch was modified"; then
+              echo "$out"
+              exit 1
+            fi
+            echo "Base branch moved (attempt $attempt/5); retrying in 5s."
+            sleep 5
+          done
+          echo "Base branch kept moving; giving up."
+          exit 1
