@@ -4,11 +4,11 @@ requires-python = ">=3.11, <4"
 
 [[package]]
 name = "aio-databases"
-version = "2.0.1"
+version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e8/5d/5c0c8d784c0ebcefe39722ea230109f0289b663348f51303b68b3c807ba0/aio_databases-2.0.1.tar.gz", hash = "sha256:208e0d289fa1aeb459f41f00aa3453c54b5de41b93bcb84d4b00ea9f8b0d817f", size = 13404, upload-time = "2026-12-14T10:02:30.965Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/17/e0/22e8de344397330f39a71b8ab65eea58ec9a026f9432f3d6d0322b2f9b54/aio_databases-2.1.0.tar.gz", hash = "sha256:8b97d61fd491e7da907aea82654d5a6e02ffe4039723f5ffef9c254b4584e6cc", size = 13421, upload-time = "2026-12-14T10:09:39.7Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/32/c6/e867d14d9a212494bd96d2df14edbf78cad12e1235f728a708646542d128/aio_databases-2.0.1-py3-none-any.whl", hash = "sha256:860244e6306a9026c5c33f85d6a859164a0c9f57c9818a73b5fdc735a14ef7c2", size = 18721, upload-time = "2026-12-14T10:02:30.115Z" },
+    { url = "https://files.pythonhosted.org/packages/14/c2/c609aeabee59f49856b51f959700040980cdbffb266c882d21036fd079e5/aio_databases-2.1.0-py3-none-any.whl", hash = "sha256:61e85a4cc1a7b84218dddf753f248c8c46998cd894969db8715c0798daffc098", size = 18704, upload-time = "2026-12-14T10:09:38.804Z" },
 ]
 
 [package.optional-dependencies]
