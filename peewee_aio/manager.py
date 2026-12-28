@@ -18,7 +18,6 @@ from weakref import WeakSet
 import peewee as pw
 from aio_databases.database import Database
 from peewee import (
-    PREFETCH_TYPE,
     SQL,
     BaseQuery,
     Context,
@@ -40,6 +39,7 @@ from peewee import Model as PWModel
 from .databases import Database as PWDatabase
 from .databases import get_db
 from .model import AIOModel
+from .prefetch import prefetch as _prefetch
 
 if TYPE_CHECKING:
     from .model import AIOModelSelect
@@ -281,38 +281,9 @@ class Manager(Database):
     async def prefetch(self, sq: Query, *subqueries: Any, **kwargs: Any) -> Any:
         """Prefetch related objects for a query and its subqueries.
 
-        Runs the base query plus one query per subquery and populates relation
-        caches on the returned instances. Subqueries are matched in order and
-        can be model classes or select queries. ``prefetch_type`` selects the
-        strategy (`PREFETCH_TYPE.WHERE` by default).
+        See :func:`peewee_aio.prefetch.prefetch`.
         """
-        if not subqueries:
-            return await self.run(sq)
-
-        result = None
-        prefetch_type = kwargs.pop("prefetch_type", PREFETCH_TYPE.WHERE)
-        fixed_queries = pw.prefetch_add_subquery(sq, subqueries, prefetch_type)  # type: ignore[missing-attribute]
-        deps: dict[PWModel, dict] = {}
-        rel_map: dict[PWModel, list] = {}
-        for pq in reversed(fixed_queries):
-            query_model = pq.model
-            if pq.fields:
-                for rel_model in pq.rel_models:
-                    rel_map.setdefault(rel_model, [])
-                    rel_map[rel_model].append(pq)
-
-            deps.setdefault(query_model, {})
-            id_map = deps[query_model]
-            has_relations = bool(rel_map.get(query_model))
-            result = await self.run(pq.query)
-            for instance in result:
-                if pq.fields:
-                    pq.store_instance(instance, id_map)
-                if has_relations:
-                    for rel in rel_map[query_model]:
-                        rel.populate_instance(instance, deps[rel.model])
-
-        return result
+        return await _prefetch(self, sq, *subqueries, **kwargs)
 
     # Model methods
     # -------------

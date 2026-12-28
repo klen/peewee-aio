@@ -126,6 +126,40 @@ async def test_prefetch(manager):
     await BaseModel.drop_table(safe=True)
 
 
+async def test_prefetch_limit(manager):
+    @manager.register
+    class BaseModel(AIOModel):
+        data = peewee.CharField()
+
+        relmodel_set: Any
+
+    @manager.register
+    class RelModel(AIOModel):
+        data = peewee.CharField()
+        base = peewee.ForeignKeyField(BaseModel)
+
+    await BaseModel.create_table(safe=True)
+    await RelModel.create_table(safe=True)
+
+    source1 = await BaseModel.create(data="first")
+    source2 = await BaseModel.create(data="second")
+    await RelModel.insert_many(
+        [
+            {"base": source1, "data": "a"},
+            {"base": source1, "data": "b"},
+            {"base": source2, "data": "c"},
+        ],
+    )
+
+    res = await BaseModel.select().order_by(BaseModel.id).limit(1).prefetch(RelModel)
+    assert len(res) == 1
+    assert res[0].data == "first"
+    assert [rel.data for rel in res[0].relmodel_set] == ["a", "b"]
+
+    await RelModel.drop_table(safe=True)
+    await BaseModel.drop_table(safe=True)
+
+
 async def test_union(data):
     qs = (
         DataModel.select().where(DataModel.data == "t1")

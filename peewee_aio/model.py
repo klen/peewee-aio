@@ -67,7 +67,7 @@ class AIOModel(Model, metaclass=AIOModelBase):
         __rel__: dict[str, AIOModel]
         __data__: dict[str, Any]
 
-        DoesNotExist: type[Exception]
+        DoesNotExist: type[Exception]  # type: ignore[bad-override]
 
         # Support for dynamic attributes like `model.name_id`, `model.name_set`, etc
         def __getattr__(self, name: str) -> Any: ...

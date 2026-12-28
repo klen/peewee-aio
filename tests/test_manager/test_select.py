@@ -145,6 +145,75 @@ async def test_prefetch(manager, transaction):
     assert len(user.comment_set) == 3
 
 
+async def test_prefetch_limit(manager, transaction):
+    mickey = await manager.create(User, name="Mickey")
+    john = await manager.create(User, name="John")
+    await manager.run(
+        Comment.insert_many(
+            [
+                {"body": "m1", "user": mickey},
+                {"body": "m2", "user": mickey},
+                {"body": "j1", "user": john},
+            ],
+        )
+    )
+
+    res = await manager.prefetch(User.select().order_by(User.id).limit(1), Comment)
+    assert [user.name for user in res] == ["Mickey"]
+    assert {c.body for c in res[0].comment_set} == {"m1", "m2"}
+
+
+async def test_prefetch_offset(manager, transaction):
+    mickey = await manager.create(User, name="Mickey")
+    john = await manager.create(User, name="John")
+    await manager.run(
+        Comment.insert_many(
+            [
+                {"body": "m1", "user": mickey},
+                {"body": "j1", "user": john},
+            ],
+        )
+    )
+
+    res = await manager.prefetch(User.select().order_by(User.id).offset(1), Comment)
+    assert [user.name for user in res] == ["John"]
+    assert {c.body for c in res[0].comment_set} == {"j1"}
+
+
+async def test_prefetch_limit_order_by(manager, transaction):
+    mickey = await manager.create(User, name="Mickey")
+    john = await manager.create(User, name="John")
+    anna = await manager.create(User, name="Anna")
+    await manager.run(
+        Comment.insert_many(
+            [
+                {"body": "m1", "user": mickey},
+                {"body": "j1", "user": john},
+                {"body": "a1", "user": anna},
+            ],
+        )
+    )
+
+    res = await manager.prefetch(User.select().order_by(User.name).limit(2), Comment)
+    assert [user.name for user in res] == ["Anna", "John"]
+    assert [c.body for c in res[0].comment_set] == ["a1"]
+    assert [c.body for c in res[1].comment_set] == ["j1"]
+
+
+async def test_prefetch_nested_limit(manager, transaction):
+    mickey = await manager.create(User, name="Mickey")
+    john = await manager.create(User, name="John")
+    admin = await manager.create(Role, name="admin")
+    member = await manager.create(Role, name="member")
+    await manager.create(UserToRole, user=mickey, role=admin)
+    await manager.create(UserToRole, user=john, role=admin)
+    await manager.create(UserToRole, user=mickey, role=member)
+
+    res = await manager.prefetch(Role.select().order_by(Role.name).limit(1), UserToRole, User)
+    assert [role.name for role in res] == ["admin"]
+    assert {utr.user.name for utr in res[0].users} == {"Mickey", "John"}
+
+
 async def test_union(manager, transaction):
     await manager.run(User.insert(name="Mickey"))
     await manager.run(User.insert(name="John"))
